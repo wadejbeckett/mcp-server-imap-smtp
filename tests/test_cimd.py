@@ -235,6 +235,21 @@ async def test_failures_are_cached_for_60s_and_plain_ids_skip_the_network(tmp_pa
 
 
 @pytest.mark.anyio
+async def test_a_refused_document_is_logged_once_with_only_its_url(tmp_path, caplog):
+    import logging
+    secret_doc = {**good_doc(), "token_endpoint_auth_methods_supported": ["private_key_jwt"], "client_name": "SECRETNAME"}
+    rec, now = Recorder(lambda req: httpx.Response(200, json=secret_doc)), [0.0]
+    prov, _ = make_provider(tmp_path, rec, now)
+    with caplog.at_level(logging.WARNING, logger="mcp_server_imap_smtp.auth.provider"):
+        await prov.get_client(URL)
+        await prov.get_client(URL)                          # within 60 s: no fetch, no second line
+        await prov.get_client("https://internal.example.com/x")   # refused before any fetch: no line
+    lines = [r.getMessage() for r in caplog.records if r.name == "mcp_server_imap_smtp.auth.provider"]
+    assert lines == [f"client metadata document refused or unreachable: {URL!r}"]
+    assert rec.calls == 1
+
+
+@pytest.mark.anyio
 async def test_refused_urls_do_not_raise_from_get_client(tmp_path):
     rec, now = Recorder(), [0.0]
     prov, _ = make_provider(tmp_path, rec, now)

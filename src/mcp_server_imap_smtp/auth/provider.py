@@ -177,6 +177,9 @@ class GatewayProvider:
         if info:
             self._remember(self._cimd_cache, client_id, (info, self._clock() + CIMD_TTL))
         else:
+            # Only the URL: it passed the host allowlist and is the app's public identity, not user data.
+            # %r keeps control characters out of the log line; the 60 s failure cache stops repeats.
+            log.warning("client metadata document refused or unreachable: %r", client_id[:500])
             self._remember(self._cimd_failures, client_id, self._clock() + CIMD_FAILURE_TTL)
         return info
 
