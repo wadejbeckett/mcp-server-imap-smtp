@@ -381,3 +381,87 @@ def test_cursor_callbacks_are_on_the_default_list(uri):
     assert redirect_allowed(uri, s)
     assert not redirect_allowed(uri, replace(s, redirect_allowlist=()))      # an operator can drop them
     assert not redirect_allowed(uri + "x", s)
+
+
+# Keep, do not refuse: a document keeps the redirect URIs the allowlist accepts and drops the rest; only a
+# document with none left is refused. A vendor adding one callback must not lock its users out, and a code
+# still only ever goes to an allowlisted URI.
+UNKNOWN = "https://new-callback.example.test/cb"
+
+
+def test_a_document_keeps_its_allowed_redirects_and_drops_the_rest():
+    info = fetch_client_document(URL, S, client_for({**good_doc(), "redirect_uris": [UNKNOWN, REDIRECT]}))
+    assert info is not None and [str(u) for u in info.redirect_uris] == [REDIRECT]
+
+
+def test_a_document_with_no_allowed_redirect_is_still_refused():
+    doc = {**good_doc(), "redirect_uris": [UNKNOWN, "https://evil.example.test/cb"]}
+    assert fetch_client_document(URL, S, client_for(doc)) is None
+
+
+def test_fetch_reports_the_dropped_redirects_to_the_caller():
+    dropped = []
+    fetch_client_document(URL, S, client_for({**good_doc(), "redirect_uris": [UNKNOWN, REDIRECT]}), dropped=dropped)
+    assert dropped == [UNKNOWN]
+    dropped = []
+    fetch_client_document(URL, S, client_for({**good_doc(), "redirect_uris": [UNKNOWN]}), dropped=dropped)
+    assert dropped == [UNKNOWN]
+
+
+def provider_lines(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "mcp_server_imap_smtp.auth.provider"]
+
+
+@pytest.mark.anyio
+async def test_a_dropped_redirect_is_logged_once_with_only_the_document_url(tmp_path, caplog):
+    import logging
+    doc = {**good_doc(), "client_name": "SECRETNAME", "logo_uri": "https://chatgpt.com/SECRETLOGO.png",
+           "redirect_uris": [UNKNOWN, REDIRECT]}
+    rec, now = Recorder(lambda req: httpx.Response(200, json=doc)), [0.0]
+    prov, _ = make_provider(tmp_path, rec, now)
+    with caplog.at_level(logging.WARNING, logger="mcp_server_imap_smtp.auth.provider"):
+        client = await prov.get_client(URL)
+        await prov.get_client(URL)                    # cached for 24 h: no fetch, no second line
+    assert [str(u) for u in client.redirect_uris] == [REDIRECT]
+    assert provider_lines(caplog) == [f"client metadata document {URL!r}: redirect_uri {UNKNOWN!r} not allowed, dropped"]
+    assert "SECRETNAME" not in caplog.text and "SECRETLOGO" not in caplog.text and rec.calls == 1
+
+
+@pytest.mark.anyio
+async def test_a_document_left_with_no_redirect_logs_its_drops_once(tmp_path, caplog):
+    import logging
+    doc = {**good_doc(), "client_name": "SECRETNAME", "redirect_uris": [UNKNOWN]}
+    rec, now = Recorder(lambda req: httpx.Response(200, json=doc)), [0.0]
+    prov, _ = make_provider(tmp_path, rec, now)
+    with caplog.at_level(logging.WARNING, logger="mcp_server_imap_smtp.auth.provider"):
+        assert await prov.get_client(URL) is None
+        assert await prov.get_client(URL) is None     # failure cached for 60 s: no fetch, no line
+    assert provider_lines(caplog) == [
+        f"client metadata document {URL!r}: redirect_uri {UNKNOWN!r} not allowed, dropped",
+        f"client metadata document refused or unreachable: {URL!r}"]
+    assert "SECRETNAME" not in caplog.text and rec.calls == 1
+
+
+@pytest.mark.anyio
+async def test_a_full_failure_cache_logs_no_dropped_redirects(tmp_path, caplog, monkeypatch):
+    import logging
+    import mcp_server_imap_smtp.auth.provider as provider
+    monkeypatch.setattr(provider, "CIMD_CACHE_MAX", 1)
+    rec, now = Recorder(lambda req: httpx.Response(200, json={**good_doc(str(req.url)), "redirect_uris": [UNKNOWN]})), [0.0]
+    prov, _ = make_provider(tmp_path, rec, now)
+    with caplog.at_level(logging.WARNING, logger="mcp_server_imap_smtp.auth.provider"):
+        await prov.get_client(f"{URL}?n=0")
+        for _ in range(3):
+            await prov.get_client(f"{URL}?n=9")       # the table is full: fetched each time, logged never
+    assert len(provider_lines(caplog)) == 2 and rec.calls == 4
+
+
+@pytest.mark.anyio
+async def test_dropped_redirect_lines_are_capped_per_document(tmp_path, caplog):
+    import logging
+    doc = {**good_doc(), "redirect_uris": [f"https://x{i}.example.test/cb" for i in range(40)] + [REDIRECT]}
+    prov, _ = make_provider(tmp_path, Recorder(lambda req: httpx.Response(200, json=doc)), [0.0])
+    with caplog.at_level(logging.WARNING, logger="mcp_server_imap_smtp.auth.provider"):
+        assert await prov.get_client(URL) is not None
+    lines = provider_lines(caplog)
+    assert len(lines) == 11 and lines[-1] == f"client metadata document {URL!r}: 30 more redirect_uris not allowed, dropped"

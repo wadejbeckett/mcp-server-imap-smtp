@@ -298,3 +298,31 @@ async def test_a_wrong_refresh_token_is_not_logged_as_reuse(prov, caplog):
     c, _ = await tokens(prov)
     assert await prov.load_refresh_token(c, "rt_nothing_like_a_token") is None
     assert not [r for r in caplog.records if "presented again" in r.getMessage()]
+
+
+@pytest.mark.anyio
+async def test_registration_keeps_allowed_redirects_and_drops_the_rest(prov, caplog):
+    c = OAuthClientInformationFull(client_id="c10", client_name="NewAI", token_endpoint_auth_method="none",
+                                   redirect_uris=[AnyUrl("https://new.example.test/cb"), AnyUrl(CB)],
+                                   client_uri=AnyUrl("https://SECRETURI.example.test/"))
+    with caplog.at_level(logging.WARNING, logger="mcp_server_imap_smtp.auth.provider"):
+        await prov.register_client(c)
+    assert [str(u) for u in c.redirect_uris] == [CB]                         # the response echoes this object
+    assert [str(u) for u in prov.store.get_client("c10").redirect_uris] == [CB]
+    lines = [r.getMessage() for r in caplog.records if r.name == "mcp_server_imap_smtp.auth.provider"]
+    assert lines == ["registration: redirect_uri 'https://new.example.test/cb' not allowed, dropped "
+                     "(client_name 'NewAI')"]
+    assert "SECRETURI" not in caplog.text
+
+
+@pytest.mark.anyio
+async def test_registration_with_no_allowed_redirect_is_refused_after_logging_each(prov, caplog):
+    c = OAuthClientInformationFull(client_id="c11", client_name="NewAI", token_endpoint_auth_method="none",
+                                   redirect_uris=[AnyUrl("https://a.example.test/cb"), AnyUrl("https://b.example.test/cb")])
+    with caplog.at_level(logging.WARNING, logger="mcp_server_imap_smtp.auth.provider"):
+        with pytest.raises(RegistrationError) as err:
+            await prov.register_client(c)
+    assert err.value.error == "invalid_redirect_uri"
+    lines = [r.getMessage() for r in caplog.records if r.name == "mcp_server_imap_smtp.auth.provider"]
+    assert len(lines) == 2 and "a.example.test" in lines[0] and "b.example.test" in lines[1]
+    assert prov.store.get_client("c11") is None

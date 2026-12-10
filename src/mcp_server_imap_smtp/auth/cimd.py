@@ -93,7 +93,11 @@ def _public_client(doc: dict) -> bool:
 
 
 def fetch_client_document(client_id_url: str, settings: Settings, http: httpx.Client | None = None, *,
-                          deadline: float = TIMEOUT, clock: Callable[[], float] = time.monotonic) -> OAuthClientInformationFull | None:
+                          deadline: float = TIMEOUT, clock: Callable[[], float] = time.monotonic,
+                          dropped: list[str] | None = None) -> OAuthClientInformationFull | None:
+    """The client a document describes, or None. Redirect URIs off the allowlist are dropped, not refused (a
+    vendor adding a callback must not lock its users out); the document is refused only when none is left.
+    The dropped URIs are appended to `dropped` for the caller, which knows when a log line is bounded."""
     url = _parse(client_id_url, settings)
     if url is None:
         return None
@@ -110,8 +114,14 @@ def fetch_client_document(client_id_url: str, settings: Settings, http: httpx.Cl
     if not isinstance(doc, dict) or doc.get("client_id") != client_id_url:
         return None
     uris = doc.get("redirect_uris") or []
-    if not isinstance(uris, list) or not uris or not all(isinstance(x, str) and redirect_allowed(x, settings) for x in uris):
+    if not isinstance(uris, list) or not all(isinstance(x, str) for x in uris):
         return None
+    kept = [x for x in uris if redirect_allowed(x, settings)]
+    if dropped is not None:
+        dropped.extend(x for x in uris if x not in kept)
+    if not kept:
+        return None
+    doc["redirect_uris"] = kept
     if not _public_client(doc):
         return None
     doc["token_endpoint_auth_method"] = "none"   # the SDK's token endpoint authenticates by this stored value

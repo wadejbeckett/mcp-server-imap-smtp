@@ -2,6 +2,7 @@
 """OAuth 2.1 authorization server for the gateway, on the MCP SDK's provider protocol."""
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import time
@@ -174,10 +175,13 @@ class GatewayProvider:
         if self._cimd_failures.get(client_id, 0) > self._clock():
             return None
         self._cimd_failures.pop(client_id, None)
-        info = await anyio.to_thread.run_sync(fetch_client_document, client_id, self.settings, self._cimd_http,
+        dropped: list[str] = []
+        fetch = functools.partial(fetch_client_document, dropped=dropped)
+        info = await anyio.to_thread.run_sync(fetch, client_id, self.settings, self._cimd_http,
                                               limiter=self._cimd_limiter)
         if info:
-            self._remember(self._cimd_cache, client_id, (info, self._clock() + CIMD_TTL))
+            if self._remember(self._cimd_cache, client_id, (info, self._clock() + CIMD_TTL)):
+                self._log_dropped(client_id, dropped)
         else:
             # Only the URL: it passed the host allowlist and is the app's public identity, not user data.
             # %r keeps control characters out of the log line. Logged only when the 60 s failure cache
@@ -185,21 +189,42 @@ class GatewayProvider:
             # and only by the first of several parallel requests to record it.
             first = self._cimd_failures.get(client_id, 0) <= self._clock()
             if self._remember(self._cimd_failures, client_id, self._clock() + CIMD_FAILURE_TTL) and first:
+                self._log_dropped(client_id, dropped)
                 log.warning("client metadata document refused or unreachable: %r", client_id[:500])
         return info
+
+    @staticmethod
+    def _log_dropped(client_id: str, dropped: list[str]) -> None:
+        """Logged only when the document's result was cached (24 h, or 60 s for a refusal), so at most once
+        per cache period. The callback of an AI app not yet on the allowlist can be captured and added; nothing
+        else from the document is logged, and %r keeps control characters out of the line."""
+        for uri in dropped[:MAX_REDIRECT_URIS]:      # a 10 KB document could list hundreds
+            log.warning("client metadata document %r: redirect_uri %r not allowed, dropped",
+                        client_id[:500], uri[:500])
+        if len(dropped) > MAX_REDIRECT_URIS:
+            log.warning("client metadata document %r: %d more redirect_uris not allowed, dropped",
+                        client_id[:500], len(dropped) - MAX_REDIRECT_URIS)
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         problem = registration_problem(client_info)
         if problem:
             log.warning("registration refused: %s", problem)
             raise RegistrationError(error="invalid_client_metadata", error_description=problem)
+        # Keep, do not refuse: URIs off the allowlist are dropped (RFC 7591 section 3.2.1 lets the server
+        # replace requested values, and the response echoes this object), so an AI app that lists one
+        # callback we do not know still connects through the ones we do. Codes only go to kept URIs.
+        kept = []
         for uri in client_info.redirect_uris or []:
-            if not redirect_allowed(str(uri), self.settings):
+            if redirect_allowed(str(uri), self.settings):
+                kept.append(uri)
+            else:
                 # Logged so the callback of an AI app not yet on the allowlist can be captured and added.
                 # Registration carries no secrets; %r keeps control characters out of the log line.
-                log.warning("registration refused: redirect_uri %r not allowed (client_name %r)",
+                log.warning("registration: redirect_uri %r not allowed, dropped (client_name %r)",
                             str(uri)[:500], (client_info.client_name or "")[:200])
-                raise RegistrationError(error="invalid_redirect_uri", error_description=f"redirect URI not allowed: {uri}")
+        if not kept:
+            raise RegistrationError(error="invalid_redirect_uri", error_description="no redirect URI is allowed")
+        client_info.redirect_uris = kept
         # Whatever scope was registered (none, offline_access, openid ...), the client may ask for exactly
         # the gateway's scopes, so that is what is recorded and echoed in the registration response.
         client_info.scope = " ".join(SCOPES)
