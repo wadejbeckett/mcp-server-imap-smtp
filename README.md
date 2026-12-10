@@ -47,7 +47,7 @@ Users can add or remove mailboxes, or enter a changed password, later on the con
 
 **Tools:** `mail_accounts`, `mail_folders`, `mail_search` (one mailbox or all of them), `mail_read`, `mail_thread`, `mail_attachment` (text and PDF), `mail_flag`, `mail_move` (never deletes permanently), `mail_draft` (returns the saved draft's UID and Message-ID) and `mail_send` (returns the Message-ID). Sending can be turned off or limited to drafts (`send_mode`). Images in an HTML body (an `<img>` whose source is an https URL or a `data:` URI) are fetched or decoded and sent inside the message as inline `cid:` parts, so mail clients show them without loading remote content; any other image source is refused.
 
-**AI apps:** any MCP client that supports remote servers with OAuth. The user guide template for your customers, [docs/CONNECT.template.md](docs/CONNECT.template.md), has set-up steps for Claude (web, desktop, mobile and Claude Code), ChatGPT, Grok and Codex. Cursor connects too.
+**AI apps:** any MCP client that supports remote servers with OAuth. Claude (web, desktop, mobile and Claude Code), ChatGPT, Codex, Grok, Cursor, VS Code with GitHub Copilot, the GitHub Copilot app and CLI, Google Antigravity, Gemini CLI, Microsoft 365 Copilot, Perplexity, Mistral Le Chat, Devin, Slack, Make, Warp, Zed, goose and Kiro connect with the default settings; Gemini Enterprise and Microsoft Foundry connect with a client registered by hand ([docs/RUNNING.md](docs/RUNNING.md), "Redirect URIs and AI apps"). The user guide template for your customers, [docs/CONNECT.template.md](docs/CONNECT.template.md), has set-up steps for Claude, ChatGPT, Grok and Codex.
 
 ## Quick start
 

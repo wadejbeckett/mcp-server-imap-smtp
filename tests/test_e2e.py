@@ -620,3 +620,82 @@ def test_revocation_is_rate_limited_per_client_ip(tmp_path, store):
     with TestClient(app, base_url=BASE, follow_redirects=False) as c:
         client_id = register(c).json()["client_id"]
         assert [revoke(c, client_id, "x").status_code for _ in range(3)] == [200, 200, 429]
+
+
+# Keep, do not refuse: a registration keeps its allowlisted redirect URIs, and the response says which.
+def test_registration_response_lists_only_the_kept_redirects(client):
+    r = client.post("/register", json={"redirect_uris": ["https://new.example.test/cb", CB],
+                                       "token_endpoint_auth_method": "none", "client_name": "Test"})
+    assert r.status_code == 201 and r.json()["redirect_uris"] == [CB]
+    r = client.post("/register", json={"redirect_uris": ["https://new.example.test/cb"],
+                                       "token_endpoint_auth_method": "none", "client_name": "Test"})
+    assert r.status_code == 400 and r.json()["error"] == "invalid_redirect_uri"
+
+
+# VS Code's dynamic registration request, as fetchDynamicRegistration in src/vs/base/common/oauth.ts builds it
+# (microsoft/vscode at d8f806277ff90fe4579797f27c8f4b59a2c176ec, read 10 December 2026). grant_types is its
+# list filtered by our metadata's grant_types_supported; scope is absent when it asks for none.
+VSCODE_LOOPBACK = "http://127.0.0.1:33418/"
+VSCODE_DCR = {"client_name": "Visual Studio Code", "client_uri": "https://code.visualstudio.com",
+              "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
+              "redirect_uris": ["https://insiders.vscode.dev/redirect", "https://vscode.dev/redirect",
+                                "http://127.0.0.1/", VSCODE_LOOPBACK],
+              "token_endpoint_auth_method": "none", "application_type": "native"}
+
+
+def test_vscode_registers_signs_in_on_its_loopback_and_exchanges_the_code(client):
+    asm = client.get("/.well-known/oauth-authorization-server").json()
+    assert set(VSCODE_DCR["grant_types"]) <= set(asm["grant_types_supported"])
+    r = client.post("/register", json=VSCODE_DCR)
+    assert r.status_code == 201, r.text
+    assert r.json()["redirect_uris"] == VSCODE_DCR["redirect_uris"]          # all four are allowed
+    client_id = r.json()["client_id"]
+    tok = full_token(client, client_id, None, VSCODE_LOOPBACK)
+    assert tok["refresh_token"] and rpc(client, tok["access_token"], INIT).status_code == 200
+    assert refresh(client, client_id, tok["refresh_token"]).status_code == 200
+
+
+# Grok signs in with its client ID metadata document, served here from the verbatim fixture.
+GROK_ID = "https://grok.com/oauth/mcp-client.json"
+GROK_CB = "https://grok.com/connectors-oauth-exchange-code/"
+
+
+def test_grok_signs_in_with_its_metadata_document(tmp_path, store):
+    from tests.test_client_documents import fixture
+    fetched = []
+
+    def handler(req):
+        fetched.append(str(req.url))
+        return httpx.Response(200, content=fixture("grok"), headers={"content-type": "application/json"})
+
+    app = build_app(make_settings(tmp_path), store=store, opener=no_network, sender=no_network,
+                    verifier=lambda a, p, server: (a, p) == ("me@x.co.za", "pw"),
+                    cimd_http=httpx.Client(transport=httpx.MockTransport(handler)))
+    with TestClient(app, base_url=BASE, follow_redirects=False) as c:
+        code, verifier = authorize_and_login(c, GROK_ID, GROK_CB, "offline_access")
+        resp = c.post("/token", data={"grant_type": "authorization_code", "code": code, "redirect_uri": GROK_CB,
+                                      "client_id": GROK_ID, "code_verifier": verifier, "resource": MAIL})
+        assert resp.status_code == 200, resp.text
+        tok = resp.json()
+        assert rpc(c, tok["access_token"], INIT).status_code == 200
+        r = refresh(c, GROK_ID, tok["refresh_token"])                       # no secret on refresh either
+        assert r.status_code == 200, r.text
+        assert rpc(c, r.json()["access_token"], INIT).status_code == 200
+    assert fetched == [GROK_ID]
+
+
+def test_a_client_registered_by_hand_with_a_secret_signs_in(client):
+    # RUNNING.md, "Apps that need a client entered by hand" (Gemini Enterprise, Microsoft Foundry).
+    cb = "https://vertexaisearch.cloud.google.com/oauth-redirect"
+    r = client.post("/register", json={"client_name": "Gemini Enterprise", "token_endpoint_auth_method": "client_secret_post",
+                                       "redirect_uris": [cb], "grant_types": ["authorization_code", "refresh_token"],
+                                       "response_types": ["code"]})
+    assert r.status_code == 201, r.text
+    reg = r.json()
+    assert reg["client_secret"] and reg["redirect_uris"] == [cb]
+    code, verifier = authorize_and_login(client, reg["client_id"], cb)
+    data = {"grant_type": "authorization_code", "code": code, "redirect_uri": cb, "client_id": reg["client_id"],
+            "code_verifier": verifier, "resource": MAIL}
+    assert client.post("/token", data=data).status_code == 401                   # the secret is required
+    resp = client.post("/token", data={**data, "client_secret": reg["client_secret"]})
+    assert resp.status_code == 200, resp.text

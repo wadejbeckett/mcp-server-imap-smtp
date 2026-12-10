@@ -41,6 +41,50 @@ The gateway has one OAuth scope, `offline_access`, advertised as `scopes_support
 
 The authorization-server metadata says `client_id_metadata_document_supported: true`, so an AI app may use an https URL on `cimd_allowed_hosts` as its `client_id` instead of registering; ChatGPT and Claude do. The gateway fetches that document and accepts it only as a public client: PKCE, no client secret, token endpoint method `none`. It reads the method as draft-ietf-oauth-client-id-metadata-document-03 section 5 says: a `token_endpoint_auth_methods_supported` list is accepted when it contains `none` (other entries, such as `private_key_jwt`, are ignored), and refused when it is not a non-empty list of strings, names a shared-secret method (`client_secret_post`, `client_secret_basic`, `client_secret_jwt`), or lacks `none`; a `token_endpoint_auth_method` beside the list must be one of its values. With no list, the single field must be `none` or absent. A refused or unreachable document is logged at most once a minute per `client_id` URL, and only while the 1,024-entry failure cache has room (when it is full, further failures are not logged), as `client metadata document refused or unreachable: '<client_id URL>'`, with nothing from the document.
 
+**Keep, do not refuse.** A document's redirect URIs that the redirect allowlist does not accept are dropped and the rest kept; the document is refused only when none is left. Dynamic registration does the same, and its response lists only the kept URIs (RFC 7591 lets the server replace requested values). An authorisation code still only ever goes to an allowlisted URI. This keeps an AI app connecting when its vendor adds a callback the operator has not heard of. Each dropped URI is logged once, at WARNING: `client metadata document '<client_id URL>': redirect_uri '<URI>' not allowed, dropped` (once per 24 hours for an accepted document, once a minute for a refused one, since that is how long the result is cached; at most ten such lines per document, then one line with the count of the rest), or for a registration `registration: redirect_uri '<URI>' not allowed, dropped (client_name '<name>')`. Nothing else from the document or registration is logged. These lines are how a new app's callback is found, to be added to `redirect_allowlist` when it belongs to that app's vendor.
+
+### Redirect URIs and AI apps
+
+Every default entry is exact unless it ends in `*`. Loopback callbacks (`http://127.0.0.1`, `http://localhost`, `http://[::1]`, any port) are accepted by `allow_loopback_redirects`, which is how Claude Code, Codex, Gemini CLI, Amazon Q, Cline, Zed, goose, Kiro, the GitHub Copilot CLI and VS Code on the desktop connect.
+
+| Redirect URI | App |
+|---|---|
+| `https://claude.ai/api/mcp/auth_callback` | Claude (web, desktop, mobile) |
+| `https://chatgpt.com/connector_platform_oauth_redirect`, `https://chatgpt.com/connector/oauth/*` | ChatGPT |
+| `https://grok.com/connectors-oauth-exchange-code/` | Grok (web and apps; also in Cursor's document) |
+| `https://console.x.ai/connectors-oauth-exchange-code/` | Grok Business and Enterprise (listed in Grok's document) |
+| `cursor://anysphere.cursor-mcp/oauth/callback` | Cursor desktop |
+| `https://www.cursor.com/agents/mcp/oauth/callback` | Cursor agents on the web |
+| `https://www.cursor.com/bot/mcp/oauth/callback` | Grok Bot (listed in Cursor's document) |
+| `https://vscode.dev/redirect`, `https://insiders.vscode.dev/redirect` | VS Code and VS Code Insiders (GitHub Copilot in VS Code) |
+| `github-app://oauth/callback` | GitHub Copilot app |
+| `https://antigravity.google/oauth-callback`, `https://antigravity.google.com/oauth/callback` | Google Antigravity |
+| `https://vertexaisearch.cloud.google.com/oauth-redirect` | Gemini Enterprise |
+| `https://teams.microsoft.com/api/platform/v1.0/oAuthRedirect` | Microsoft 365 Copilot |
+| `https://www.perplexity.ai/rest/connections/oauth_callback`, `https://enterprise.perplexity.ai/rest/connections/oauth_callback` | Perplexity and Perplexity Enterprise |
+| `https://api.devin.ai/mcp/oauth/document-callback` | Devin |
+| `https://oauth2.slack.com/external/auth/callback` | Slack |
+| `https://www.make.com/oauth/cb/mcp` | Make |
+| `warp://mcp/oauth2callback` | Warp |
+| `https://callback.mistral.ai/v1/integrations_auth/oauth2_callback` | Mistral Le Chat |
+
+Some of these callbacks pass the browser on to another of the app's own sites (`www.cursor.com` to `cursor.com`, `api.devin.ai` to `app.devin.ai`, `callback.mistral.ai` to `auth.mistral.ai`). Chromium applies the sign-in page's CSP `form-action` to every hop after the form is sent, so the page allows the pending request's own redirect origin and any `https:` origin as form targets. The server itself still redirects only to allowlisted URIs, and the pages carry no script.
+
+**More AI apps.** These are not defaults. An operator may add them to `redirect_allowlist` knowingly (setting it replaces the default list, so copy `DEFAULT_REDIRECTS` first):
+
+- The Gemini app: Google's relay prefixes `https://oauth-redirect.googleusercontent.com/r/*` and `https://oauth-redirect.googleusercontent.com/a/*`. The relay is shared by every Google project, so any of them could receive a code through it; custom connectors in the Gemini app are US-only today.
+- Copilot Studio: the exact per-connector URI `https://global.consent.azure-apim.net/redirect/<connector id>`, copied from the connector. Never the `azure-apim` prefix, which every Power Platform tenant shares.
+- A self-hosted n8n, LibreChat or Open WebUI: one exact entry for each instance's own callback. Never a general `https` rule: it would let anyone who registers receive mailbox access.
+
+**Apps that need a client entered by hand** (Gemini Enterprise, Microsoft Foundry): register one with `POST /register`, giving the app's redirect URI and `token_endpoint_auth_method` `client_secret_post`, then enter the returned `client_id` and `client_secret` in the app. Keep PKCE on in the app: S256 is required.
+
+```bash
+curl -sS https://mcp.example.com/register -H 'content-type: application/json' -d '{
+  "client_name": "Gemini Enterprise", "token_endpoint_auth_method": "client_secret_post",
+  "redirect_uris": ["https://vertexaisearch.cloud.google.com/oauth-redirect"],
+  "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"]}'
+```
+
 ## Connect a client
 
 **Claude Code**
@@ -101,7 +145,7 @@ One TOML file, read by both `mcp-server-imap-smtp` and `mcp-server-imap-smtp-adm
 | `imap_security` | `"tls"` | Default IMAP security for `mail_host` and for any `[[mail_servers]]` entry that does not set its own (see "Mail servers"). |
 | `smtp_security` | `"tls"` | Default SMTP security, used the same way. |
 | `ehlo_name` | the host name in `issuer_url` | The name the connector gives in SMTP `EHLO`: a DNS name (any case), or an address literal such as `[192.0.2.1]` or `[IPv6:2001:db8::1]`. Unset, it is the host name in `issuer_url` (an address literal when that is an IP address). The machine's own host name is never used. A `[[mail_servers]]` entry may set its own. |
-| `redirect_allowlist` | claude.ai, ChatGPT, Grok and Cursor callback URLs (`DEFAULT_REDIRECTS` in `config.py`) | OAuth redirect URIs accepted at registration and authorisation. An entry ending in `*` matches by prefix (the part before the `*`), except that the part after the prefix may not contain `..`, a backslash, `;`, `#`, or an encoded dot, slash, backslash or `%` (`%2e`, `%2f`, `%5c`, `%25`, any case); any other entry, one ending in `/` included, must match exactly. Setting it replaces the default list. A stored client keeps only the redirect URIs the current list accepts. |
+| `redirect_allowlist` | the AI apps' callback URLs (`DEFAULT_REDIRECTS` in `config.py`; which app each is for is under "Redirect URIs and AI apps") | OAuth redirect URIs accepted at registration and authorisation. An entry ending in `*` matches by prefix (the part before the `*`), except that the part after the prefix may not contain `..`, a backslash, `;`, `#`, or an encoded dot, slash, backslash or `%` (`%2e`, `%2f`, `%5c`, `%25`, any case); any other entry, one ending in `/` included, must match exactly. Setting it replaces the default list. A registration or metadata document keeps the redirect URIs this list accepts and drops the rest; it is refused only when none is left. A stored client keeps only the redirect URIs the current list accepts. |
 | `allow_loopback_redirects` | `true` | When true, any `http://127.0.0.1` or `http://localhost` redirect URI (any port or path) is accepted, in addition to the allowlist. This is what Claude Code, MCP Inspector and other desktop clients use. Set it to `false` on a public deployment that only serves claude.ai and ChatGPT: it removes the ability for any locally running program on a user's machine to register as a client and receive an authorisation code (PKCE still applies either way). With `false`, Claude Code and the Inspector can no longer connect, and `deploy/e2e.py` needs `--redirect-uri` with a URI from `redirect_allowlist`. |
 | `access_ttl` | `3600` | Access token lifetime, seconds. |
 | `refresh_ttl` | `2592000` | Refresh token lifetime, seconds (30 days); refresh tokens rotate on use. |
@@ -132,7 +176,7 @@ One TOML file, read by both `mcp-server-imap-smtp` and `mcp-server-imap-smtp-adm
 | `trusted_proxy` | `false` | Set `true` when the gateway sits behind nginx, Cloudflare Tunnel or any reverse proxy. uvicorn then takes the client IP from `X-Forwarded-For`, so the sign-in rate limits see real client addresses. If left `false` behind a proxy, every user shares the proxy's IP and one person's failures lock everyone out. |
 | `forwarded_allow_ips` | `127.0.0.1` | Proxy address(es) whose `X-Forwarded-For` is trusted; comma-separated. Only used when `trusted_proxy = true`. Set it to the proxy's address as seen by the gateway (for nginx on the same box, `127.0.0.1`; `*` trusts everything and lets any caller spoof its IP, so do not use it unless the port is reachable only by the proxy). |
 | `extra_allowed_hosts` | `[]` | Extra `Host` header values accepted (DNS-rebinding protection). The host of `issuer_url` and loopback are always allowed; add other names or `host:port` forms the proxy forwards, for example a tunnel hostname. |
-| `cimd_allowed_hosts` | `chatgpt.com`, `openai.com`, `claude.ai`, `claude.com`, `anthropic.com` | Hosts (exact or subdomain) from which a client may use an https URL as its `client_id` (Client ID Metadata Documents). The gateway fetches that URL, so this is the SSRF guard: nothing outside the list is fetched. Such a client is a public client (PKCE, no secret); which documents are accepted is under "Client ID metadata documents". Setting it replaces the default list. |
+| `cimd_allowed_hosts` | `chatgpt.com`, `openai.com` (ChatGPT, Codex); `claude.ai`, `claude.com`, `anthropic.com` (Claude, Claude Code); `grok.com` (Grok); `cursor.com` (Cursor, Grok Bot); `vscode.dev` (VS Code); `github.com` (GitHub Copilot CLI and app); `antigravity.google` (Google Antigravity); `api.devin.ai` (Devin); `zed.dev` (Zed); `goose-docs.ai` (goose); `kiro.dev` (Kiro); `slack.com` (Slack) | Hosts (exact or subdomain) from which a client may use an https URL as its `client_id` (Client ID Metadata Documents). The gateway fetches that URL, so this is the SSRF guard: nothing outside the list is fetched. Such a client is a public client (PKCE, no secret); which documents are accepted is under "Client ID metadata documents". Setting it replaces the default list. |
 
 ### Mail servers
 
@@ -228,7 +272,10 @@ TOML puts every key after a `[[mail_servers]]` line into that table, so keep the
 ```bash
 .venv/bin/pytest                    # unit suite, no network
 .venv/bin/pytest -m integration     # real mailboxes on a real IMAP/SMTP server; needs credentials (below)
+.venv/bin/pytest -m live            # fetches each AI app's real client metadata document; needs internet
 ```
+
+The `live` check fetches every client metadata document in `tests/test_client_documents.py` with the real fetcher and the default settings, and fails when one is refused or lists a redirect URI the defaults would drop. Neither the unit suite nor CI runs it.
 
 ## Live testing
 

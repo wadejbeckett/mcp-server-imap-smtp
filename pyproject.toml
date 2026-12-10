@@ -50,5 +50,6 @@ testpaths = ["tests"]
 markers = [
     "integration: talks to real mailboxes (credentials from the file named by MCP_TEST_ENV_FILE)",
     "lab: talks to the container test lab (start it with scripts/lab.sh up)",
+    "live: fetches the AI apps' real client metadata documents over the internet (run before a deploy)",
 ]
-addopts = "-m 'not integration and not lab'"
+addopts = "-m 'not integration and not lab and not live'"

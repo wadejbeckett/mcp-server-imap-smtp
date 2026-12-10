@@ -18,6 +18,39 @@ DEFAULT_REDIRECTS = (
     "https://grok.com/connectors-oauth-exchange-code/",      # exact: the trailing slash is part of it
     "cursor://anysphere.cursor-mcp/oauth/callback",          # Cursor desktop
     "https://www.cursor.com/agents/mcp/oauth/callback",      # Cursor agents on the web
+    # Every entry below is exact: no trailing slash unless shown, no prefix.
+    "https://console.x.ai/connectors-oauth-exchange-code/",  # Grok Business (listed in Grok's document)
+    "https://www.cursor.com/bot/mcp/oauth/callback",         # Grok Bot (listed in Cursor's document)
+    "https://vscode.dev/redirect",                           # VS Code (web and desktop)
+    "https://insiders.vscode.dev/redirect",                  # VS Code Insiders
+    "github-app://oauth/callback",                           # GitHub Copilot app
+    "https://antigravity.google/oauth-callback",             # Google Antigravity
+    "https://antigravity.google.com/oauth/callback",         # Google Antigravity
+    "https://vertexaisearch.cloud.google.com/oauth-redirect",    # Gemini Enterprise
+    "https://teams.microsoft.com/api/platform/v1.0/oAuthRedirect",  # Microsoft 365 Copilot
+    "https://www.perplexity.ai/rest/connections/oauth_callback",         # Perplexity
+    "https://enterprise.perplexity.ai/rest/connections/oauth_callback",  # Perplexity Enterprise
+    "https://api.devin.ai/mcp/oauth/document-callback",      # Devin
+    "https://oauth2.slack.com/external/auth/callback",       # Slack
+    "https://www.make.com/oauth/cb/mcp",                     # Make
+    "warp://mcp/oauth2callback",                             # Warp
+    "https://callback.mistral.ai/v1/integrations_auth/oauth2_callback",  # Mistral Le Chat
+)
+
+# Client ID Metadata Document hosts: the AI vendors that publish their own app's document on their own domain.
+DEFAULT_CIMD_HOSTS = (
+    "chatgpt.com", "openai.com",                 # ChatGPT, Codex
+    "claude.ai", "claude.com", "anthropic.com",  # Claude, Claude Code
+    "grok.com",                                  # Grok
+    "cursor.com",                                # Cursor, Grok Bot
+    "vscode.dev",                                # VS Code
+    "github.com",                                # GitHub Copilot (CLI, app)
+    "antigravity.google",                        # Google Antigravity
+    "api.devin.ai",                              # Devin
+    "zed.dev",                                   # Zed
+    "goose-docs.ai",                             # goose
+    "kiro.dev",                                  # Kiro
+    "slack.com",                                 # Slack
 )
 
 
@@ -83,7 +116,7 @@ class Settings:
     imap_idle_seconds: int = 60
     imap_max_session_age: int = 300
     # Client ID Metadata Document URLs are fetched only from these hosts (exact or subdomain): SSRF guard.
-    cimd_allowed_hosts: tuple[str, ...] = ("chatgpt.com", "openai.com", "claude.ai", "claude.com", "anthropic.com")
+    cimd_allowed_hosts: tuple[str, ...] = DEFAULT_CIMD_HOSTS
     # A file holding the server's sealing secret (at least 32 bytes), mixed into the key that wraps each grant
     # key. Kept outside the database and its backups. Unset: the systemd credential "sealing-secret" is used
     # when the unit loads one (LoadCredential=), otherwise none (grant keys are wrapped with the token alone).

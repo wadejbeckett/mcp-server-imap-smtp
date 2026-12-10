@@ -1,0 +1,1 @@
+{"client_id":"https://api.devin.ai/mcp/oauth/client-metadata.json","client_name":"Devin","client_uri":"https://devin.ai","redirect_uris":["https://api.devin.ai/mcp/oauth/document-callback"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none"}

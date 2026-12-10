@@ -22,11 +22,15 @@ Nothing has been tagged or published yet. `pyproject.toml` says 0.1.0; every cha
 - A container test lab (Dovecot 2.4 with Pigeonhole, and Postfix) for `pytest -m lab`, and a lab test that runs `e2e.py` against the real connector.
 - `scripts/install-test.sh`: installs from the docs on a throwaway Debian 13 VM in front of a lab mail server, as a fresh install or as an upgrade.
 - Package metadata for an index page: project URLs, classifiers and this changelog.
+- More AI apps connect with the default settings: Grok (its client metadata document, Grok Business and Grok Bot), VS Code with GitHub Copilot, the GitHub Copilot app and CLI, Google Antigravity, Microsoft 365 Copilot, Perplexity, Mistral Le Chat, Devin, Slack, Make, Warp, Zed, goose and Kiro, and Gemini Enterprise with a client registered by hand. Their exact callbacks are on the default redirect allowlist and the vendors' own client metadata hosts on `cimd_allowed_hosts`; docs/RUNNING.md lists which app each entry is for, and the opt-ins (Gemini app, Copilot Studio, self-hosted n8n, LibreChat, Open WebUI) an operator may add.
+- `pytest -m live`: fetches each AI app's real client metadata document and checks the gateway still accepts it with every callback. Run it before a deploy; the unit suite and CI do not.
 
 ### Changed
 
 - Mail content returned to the AI app is marked as untrusted, hidden HTML text is dropped and link targets are listed apart from the text.
 - The sign-in page caps and labels the app's name, names the site it returns to, expires after 5 minutes and refuses posts from other sites.
+- A registration or client metadata document that lists a redirect URI not on the allowlist is no longer refused as a whole: the allowed URIs are kept and the others dropped (each logged once), and it is refused only when none is left. A registration's response lists the kept URIs. An app whose vendor adds a callback keeps connecting.
+- The sign-in page's CSP `form-action` also allows `https:`, so an app whose callback passes the browser on to another of its sites (Cursor, Devin, Mistral Le Chat) is not blocked by the browser at that step.
 - The service stops within seconds of SIGTERM: calls in flight get 3 seconds, then kept IMAP sessions are logged out.
 - The service unit is tightened (no privileged or resource system calls, its own port only, memory and task caps), and services restart after security updates.
 - The deploy kit's firewall rules and TLS checks follow each mail server's own ports and security mode.

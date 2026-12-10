@@ -285,3 +285,92 @@ def test_ehlo_name_setting_may_use_capitals(tmp_path):
 def test_bad_ehlo_name_stops_start_up(tmp_path):
     with pytest.raises(ValueError, match="ehlo_name"):
         load(tmp_path, 'ehlo_name = "not a name"\n' + BASE)
+
+
+# The AI apps' callbacks added on 10 December 2026: each is matched exactly, and its near-misses are refused.
+NEW_REDIRECTS = (
+    "https://console.x.ai/connectors-oauth-exchange-code/",
+    "https://www.cursor.com/bot/mcp/oauth/callback",
+    "https://vscode.dev/redirect",
+    "https://insiders.vscode.dev/redirect",
+    "github-app://oauth/callback",
+    "https://antigravity.google/oauth-callback",
+    "https://antigravity.google.com/oauth/callback",
+    "https://vertexaisearch.cloud.google.com/oauth-redirect",
+    "https://teams.microsoft.com/api/platform/v1.0/oAuthRedirect",
+    "https://www.perplexity.ai/rest/connections/oauth_callback",
+    "https://enterprise.perplexity.ai/rest/connections/oauth_callback",
+    "https://api.devin.ai/mcp/oauth/document-callback",
+    "https://oauth2.slack.com/external/auth/callback",
+    "https://www.make.com/oauth/cb/mcp",
+    "warp://mcp/oauth2callback",
+    "https://callback.mistral.ai/v1/integrations_auth/oauth2_callback",
+)
+
+
+def defaults():
+    return Settings(issuer_url="https://mcp.example.test", mail_resource_url="https://mcp.example.test/mail",
+                    mail_servers=(MailServer("mail.example.test"),), db_path="/nonexistent")
+
+
+def near_misses(uri):
+    scheme, rest = uri.split("://", 1)
+    host, _, path = rest.partition("/")
+    misses = [uri + "/", uri + "x", uri.rstrip("/") + "/x", uri + "?x=1", uri + "#x",
+              f"{scheme}://{host}.example.test/{path}", f"{scheme}://evil-{host}/{path}",
+              f"{scheme}://evil{host}/{path}", uri.upper()]
+    if uri.endswith("/"):
+        misses.append(uri.rstrip("/"))
+    if scheme == "https":
+        misses.append("http://" + rest)
+    return misses
+
+
+@pytest.mark.parametrize("uri", NEW_REDIRECTS)
+def test_new_ai_app_redirects_are_allowed_exactly(uri):
+    s = defaults()
+    assert uri in s.redirect_allowlist and redirect_allowed(uri, s)
+    for miss in near_misses(uri):
+        assert not redirect_allowed(miss, s), miss
+
+
+@pytest.mark.parametrize("miss", ["https://console.x.ai.example.test/connectors-oauth-exchange-code/",
+                                  "https://console.x.ai/connectors-oauth-exchange-code",
+                                  "https://console.x.ai/connectors-oauth-exchange-code//",
+                                  "http://console.x.ai/connectors-oauth-exchange-code/",
+                                  "https://evil-perplexity.ai/rest/connections/oauth_callback",
+                                  "https://www.perplexity.ai/rest/connections/oauth_callback?next=x",
+                                  "warp://mcp/oauth2callback/x",
+                                  "https://vscode.dev/redirect/x"])
+def test_named_near_misses_are_refused(miss):
+    assert not redirect_allowed(miss, defaults())
+
+
+def test_no_default_redirect_is_new_prefix_entry():
+    old_prefixes = {"https://chatgpt.com/connector/oauth/*"}
+    assert {u for u in defaults().redirect_allowlist if u.endswith("*")} == old_prefixes
+
+
+NEW_CIMD_HOSTS = ("grok.com", "cursor.com", "vscode.dev", "github.com", "antigravity.google", "api.devin.ai",
+                  "zed.dev", "goose-docs.ai", "kiro.dev", "slack.com")
+
+
+@pytest.mark.parametrize("host", NEW_CIMD_HOSTS)
+def test_new_cimd_hosts_accept_their_urls_and_refuse_lookalikes(host):
+    from mcp_server_imap_smtp.auth.cimd import cimd_fetchable
+    s = defaults()
+    assert host in s.cimd_allowed_hosts
+    assert cimd_fetchable(f"https://{host}/oauth/client-metadata.json", s)
+    for miss in (f"https://{host}.example.test/c.json", f"https://not{host}/c.json", f"https://evil-{host}/c.json",
+                 f"http://{host}/c.json", f"https://{host}:8443/c.json"):
+        assert not cimd_fetchable(miss, s), miss
+
+
+def test_cimd_hosts_keep_the_first_five_and_do_not_widen_api_devin_ai():
+    from mcp_server_imap_smtp.auth.cimd import cimd_fetchable
+    s = defaults()
+    assert {"chatgpt.com", "openai.com", "claude.ai", "claude.com", "anthropic.com"} <= set(s.cimd_allowed_hosts)
+    assert not cimd_fetchable("https://devin.ai/c.json", s)
+    assert not cimd_fetchable("https://app.devin.ai/c.json", s)
+    assert not cimd_fetchable("https://github.com.example.test/c.json", s)
+    assert not cimd_fetchable("https://grok.com.example.test/c.json", s)
