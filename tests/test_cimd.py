@@ -465,3 +465,22 @@ async def test_dropped_redirect_lines_are_capped_per_document(tmp_path, caplog):
         assert await prov.get_client(URL) is not None
     lines = provider_lines(caplog)
     assert len(lines) == 11 and lines[-1] == f"client metadata document {URL!r}: 30 more redirect_uris not allowed, dropped"
+
+
+@pytest.mark.anyio
+async def test_parallel_first_fetches_log_a_dropped_redirect_once(tmp_path, caplog):
+    # Several requests can miss the cache and fetch together; only the first to cache the document logs,
+    # as the failure branch does, so the line still appears once per cache period.
+    import logging
+    import time
+    import anyio
+
+    def slow(req):
+        time.sleep(0.05)
+        return httpx.Response(200, json={**good_doc(), "redirect_uris": [UNKNOWN, REDIRECT]})
+    prov, _ = make_provider(tmp_path, Recorder(slow), [0.0])
+    with caplog.at_level(logging.WARNING, logger="mcp_server_imap_smtp.auth.provider"):
+        async with anyio.create_task_group() as tg:
+            for _ in range(5):
+                tg.start_soon(prov.get_client, URL)
+    assert provider_lines(caplog) == [f"client metadata document {URL!r}: redirect_uri {UNKNOWN!r} not allowed, dropped"]

@@ -108,20 +108,12 @@ def return_target(redirect_uri: str) -> str:
 
 def security_headers(redirect_uri: str | None = None) -> dict[str, str]:
     """form-action also governs the redirect after a submit, so the pending request's (already
-    allowlisted) redirect origin must be named or Chrome and Safari block the final 302.
-
-    https: is added beside it because Chromium applies form-action to every hop of the redirect chain that
-    follows the form, so an app whose callback passes the browser on to another origin is blocked at that
-    hop (tested 10 Dec 2026 in Chromium with three local servers: the cross-origin second hop was blocked,
-    the same-origin one allowed). Live callbacks that do this: www.cursor.com sends a 308 to cursor.com,
-    api.devin.ai a 307 to app.devin.ai, callback.mistral.ai redirects to auth.mistral.ai. The server itself
-    still redirects only to allowlisted URIs, and the pages carry no script. A loopback or custom-scheme
-    first hop is not covered by https:, so its exact origin stays."""
+    allowlisted) redirect origin must be named or Chrome and Safari block the final 302."""
     form_action = "'self'"
     if redirect_uri:
         u = urlsplit(redirect_uri)
         host = f"[{u.hostname}]" if u.hostname and ":" in u.hostname else u.hostname
-        form_action += f" {u.scheme}://{host}" + (f":{u.port}" if u.port else "") + " https:"
+        form_action += f" {u.scheme}://{host}" + (f":{u.port}" if u.port else "")
     # same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on the form's own POST, and
     # the forms refuse posts from any other origin (cross_site). Nothing leaves for other sites either way.
     return {"X-Frame-Options": "DENY", "Cache-Control": "no-store", "Referrer-Policy": "same-origin",

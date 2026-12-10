@@ -180,7 +180,10 @@ class GatewayProvider:
         info = await anyio.to_thread.run_sync(fetch, client_id, self.settings, self._cimd_http,
                                               limiter=self._cimd_limiter)
         if info:
-            if self._remember(self._cimd_cache, client_id, (info, self._clock() + CIMD_TTL)):
+            # Logged only by the first of several parallel requests to cache it: an entry here now was
+            # stored by one of them, since a stale one was removed above.
+            first = client_id not in self._cimd_cache
+            if self._remember(self._cimd_cache, client_id, (info, self._clock() + CIMD_TTL)) and first:
                 self._log_dropped(client_id, dropped)
         else:
             # Only the URL: it passed the host allowlist and is the app's public identity, not user data.

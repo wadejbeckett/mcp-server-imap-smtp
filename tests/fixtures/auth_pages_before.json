@@ -641,7 +641,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -717,7 +717,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -769,7 +769,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -795,7 +795,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -821,7 +821,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -847,7 +847,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "retry-after",
@@ -875,7 +875,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -903,7 +903,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -931,7 +931,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -983,7 +983,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -1011,7 +1011,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -1039,7 +1039,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -1067,7 +1067,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
@@ -1095,7 +1095,7 @@
     ],
     [
      "content-security-policy",
-     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org https:; frame-ancestors 'none'"
+     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://app.example.org; frame-ancestors 'none'"
     ],
     [
      "content-type",
