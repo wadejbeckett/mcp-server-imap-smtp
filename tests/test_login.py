@@ -231,31 +231,33 @@ def test_csp_allows_the_pending_redirect_origin(tmp_path):
                              ("https://chatgpt.com/connector/oauth/abc", "https://chatgpt.com")):
         c, req, _, _ = make_env(tmp_path / origin.split("//")[1].replace(":", "_"), redirect=redirect)
         g = c.get(f"/mail/login?req={req}")
-        assert f"form-action 'self' {origin} https:;" in csp(g) + ";" and "frame-ancestors 'none'" in csp(g)
+        assert f"form-action 'self' {origin};" in csp(g) + ";" and "frame-ancestors 'none'" in csp(g)
         bad = c.post("/mail/login", data={"req": req, "email": "me@x.co.za", "password": "bad"})
-        assert f"form-action 'self' {origin} https:;" in csp(bad)
+        assert f"form-action 'self' {origin};" in csp(bad)
         ok = c.post("/mail/login", data={"req": req, "email": "me@x.co.za", "password": "pw"})
-        assert connected(ok) and f"form-action 'self' {origin} https:;" in csp(ok)
+        assert connected(ok) and f"form-action 'self' {origin};" in csp(ok)
         assert ok.headers["cache-control"] == "no-store"
 
 
-def test_csp_form_action_lets_an_apps_callback_pass_the_browser_on():
-    # Chromium applies form-action to every hop after the form is sent, so a callback that redirects to
-    # another of the app's origins (www.cursor.com to cursor.com) needs https: as well. Nothing else changes.
+def test_csp_form_action_names_only_self_and_the_redirect_origin(tmp_path):
+    # The sign-in POST answers 200 with a page that moves on by meta refresh and a link, never a 30x, so
+    # form-action does not govern the app's callback or any hop after it (Cursor's 308, Devin's 307): a
+    # wider form-action (https:) would only widen where a form on the password page may post.
     from mcp_server_imap_smtp.auth.pages.common import security_headers
     with_redirect = security_headers("https://www.cursor.com/agents/mcp/oauth/callback")
     without = security_headers()
     assert with_redirect["Content-Security-Policy"] == (
         "default-src 'none'; style-src 'unsafe-inline'; "
-        "form-action 'self' https://www.cursor.com https:; frame-ancestors 'none'")
+        "form-action 'self' https://www.cursor.com; frame-ancestors 'none'")
     assert {k: v for k, v in with_redirect.items() if k != "Content-Security-Policy"} == \
         {k: v for k, v in without.items() if k != "Content-Security-Policy"}
     assert without["Content-Security-Policy"] == \
         "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"
-    loopback = security_headers("http://127.0.0.1:33418/")["Content-Security-Policy"]
-    assert "form-action 'self' http://127.0.0.1:33418 https:;" in loopback
-    custom = security_headers("warp://mcp/oauth2callback")["Content-Security-Policy"]
-    assert "form-action 'self' warp://mcp https:;" in custom
+    assert "https:" not in security_headers("http://127.0.0.1:33418/")["Content-Security-Policy"]
+    assert "https:" not in security_headers("warp://mcp/oauth2callback")["Content-Security-Policy"]
+    c, req, _, _ = make_env(tmp_path, redirect="https://www.cursor.com/agents/mcp/oauth/callback")
+    ok = c.post("/mail/login", data={"req": req, "email": "me@x.co.za", "password": "pw"}, follow_redirects=False)
+    assert ok.status_code == 200 and "location" not in ok.headers and 'http-equiv="refresh"' in ok.text
 
 
 def test_csp_without_a_pending_request_is_self_only(env):

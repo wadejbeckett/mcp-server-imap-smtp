@@ -68,7 +68,7 @@ Every default entry is exact unless it ends in `*`. Loopback callbacks (`http://
 | `warp://mcp/oauth2callback` | Warp |
 | `https://callback.mistral.ai/v1/integrations_auth/oauth2_callback` | Mistral Le Chat |
 
-Some of these callbacks pass the browser on to another of the app's own sites (`www.cursor.com` to `cursor.com`, `api.devin.ai` to `app.devin.ai`, `callback.mistral.ai` to `auth.mistral.ai`). Chromium applies the sign-in page's CSP `form-action` to every hop after the form is sent, so the page allows the pending request's own redirect origin and any `https:` origin as form targets. The server itself still redirects only to allowlisted URIs, and the pages carry no script.
+Some of these callbacks pass the browser on to another of the app's own sites (`www.cursor.com` to `cursor.com`, `api.devin.ai` to `app.devin.ai`, `callback.mistral.ai` to `auth.mistral.ai`). That needs nothing here: after a sign-in the server answers with a page that moves on to the callback by itself and with a Continue link, not with a redirect from the form, so the sign-in page's CSP `form-action` does not apply to those steps and stays limited to the page itself and the pending request's redirect origin.
 
 **More AI apps.** These are not defaults. An operator may add them to `redirect_allowlist` knowingly (setting it replaces the default list, so copy `DEFAULT_REDIRECTS` first):
 
@@ -84,6 +84,8 @@ curl -sS https://mcp.example.com/register -H 'content-type: application/json' -d
   "redirect_uris": ["https://vertexaisearch.cloud.google.com/oauth-redirect"],
   "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"]}'
 ```
+
+Microsoft Foundry also needs its callback on the allowlist first: it is per connection, not documented, and on no default list, so `POST /register` refuses it as it is. Foundry shows it only after the connection is set up, and setting up needs a client ID, so: start the Foundry connection with a placeholder client ID, copy the redirect URL Foundry then shows, add it to `redirect_allowlist` character for character as one exact entry (never a prefix; copy `DEFAULT_REDIRECTS` first, since setting it replaces the default list), restart, register a client for it as above, and enter the real `client_id` and `client_secret` in Foundry.
 
 ## Connect a client
 

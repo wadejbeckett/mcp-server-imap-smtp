@@ -30,7 +30,6 @@ Nothing has been tagged or published yet. `pyproject.toml` says 0.1.0; every cha
 - Mail content returned to the AI app is marked as untrusted, hidden HTML text is dropped and link targets are listed apart from the text.
 - The sign-in page caps and labels the app's name, names the site it returns to, expires after 5 minutes and refuses posts from other sites.
 - A registration or client metadata document that lists a redirect URI not on the allowlist is no longer refused as a whole: the allowed URIs are kept and the others dropped (each logged once), and it is refused only when none is left. A registration's response lists the kept URIs. An app whose vendor adds a callback keeps connecting.
-- The sign-in page's CSP `form-action` also allows `https:`, so an app whose callback passes the browser on to another of its sites (Cursor, Devin, Mistral Le Chat) is not blocked by the browser at that step.
 - The service stops within seconds of SIGTERM: calls in flight get 3 seconds, then kept IMAP sessions are logged out.
 - The service unit is tightened (no privileged or resource system calls, its own port only, memory and task caps), and services restart after security updates.
 - The deploy kit's firewall rules and TLS checks follow each mail server's own ports and security mode.
