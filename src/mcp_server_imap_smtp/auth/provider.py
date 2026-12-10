@@ -181,8 +181,10 @@ class GatewayProvider:
         else:
             # Only the URL: it passed the host allowlist and is the app's public identity, not user data.
             # %r keeps control characters out of the log line. Logged only when the 60 s failure cache
-            # recorded it, so a caller varying the URL or filling the cache cannot write a line per request.
-            if self._remember(self._cimd_failures, client_id, self._clock() + CIMD_FAILURE_TTL):
+            # recorded it, so a caller varying the URL or filling the cache cannot write a line per request,
+            # and only by the first of several parallel requests to record it.
+            first = self._cimd_failures.get(client_id, 0) <= self._clock()
+            if self._remember(self._cimd_failures, client_id, self._clock() + CIMD_FAILURE_TTL) and first:
                 log.warning("client metadata document refused or unreachable: %r", client_id[:500])
         return info
 

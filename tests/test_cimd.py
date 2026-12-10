@@ -268,6 +268,28 @@ async def test_a_full_failure_cache_logs_no_more_lines(tmp_path, caplog, monkeyp
 
 
 @pytest.mark.anyio
+async def test_concurrent_requests_for_one_failing_url_log_one_line(tmp_path, caplog):
+    # Parallel requests all pass the failure check before any fetch ends; only the first to record
+    # the failure logs, so the line stays once a minute per URL however the requests arrive.
+    import logging
+    import time
+    import anyio
+
+    def slow_404(req):
+        time.sleep(0.05)
+        return httpx.Response(404)
+
+    rec, now = Recorder(slow_404), [0.0]
+    prov, _ = make_provider(tmp_path, rec, now)
+    with caplog.at_level(logging.WARNING, logger="mcp_server_imap_smtp.auth.provider"):
+        async with anyio.create_task_group() as tg:
+            for _ in range(20):
+                tg.start_soon(prov.get_client, URL)
+    lines = [r.getMessage() for r in caplog.records if r.name == "mcp_server_imap_smtp.auth.provider"]
+    assert lines == [f"client metadata document refused or unreachable: {URL!r}"]
+
+
+@pytest.mark.anyio
 async def test_refused_urls_do_not_raise_from_get_client(tmp_path):
     rec, now = Recorder(), [0.0]
     prov, _ = make_provider(tmp_path, rec, now)
