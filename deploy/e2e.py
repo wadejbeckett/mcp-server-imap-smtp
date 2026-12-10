@@ -4,6 +4,8 @@
 
     MCP_E2E_ADDRESS=user@example.com MCP_E2E_PASSWORD=... deploy/e2e.py https://mcp.example.com
     deploy/e2e.py https://mcp.example.com --env-file ~/e2e.env --write --send
+    deploy/e2e.py https://mcp.example.com --client-id https://app.example.org/client.json \
+        --redirect-uri https://app.example.org/callback
 
 Walks discovery (401 without a token, both metadata documents), dynamic client registration as a public
 client, authorisation with PKCE S256 through the sign-in page, a refused cross-site sign-in post, token
@@ -19,6 +21,9 @@ address only (local testing); the TLS and HSTS checks are then skipped.
 The client is registered with a loopback redirect URI (nothing listens there: the code is read from the
 connected page); for an instance with allow_loopback_redirects = false, pass --redirect-uri with a URI
 that its redirect_allowlist accepts.
+--client-id skips registration and signs in as that client ID metadata document instead, the way ChatGPT and
+Claude do; the instance fetches the document itself. It needs --redirect-uri, one of the document's redirect
+URIs (nothing is sent there either).
 
 Python 3.11 or later, standard library only: copy this one file to any machine.
 """
@@ -143,6 +148,17 @@ def check_redirect_uri(uri: str) -> str:
         raise UsageError("--redirect-uri must be an absolute http(s) URL without a fragment, "
                          "e.g. https://app.example.org/callback")
     return uri
+
+
+def check_client_id(client_id: str, redirect_uri: str | None) -> str:
+    """--client-id: a client ID metadata document is an https URL without a fragment, and the sign-in needs one
+    of its redirect URIs, which only the document knows."""
+    parts = urllib.parse.urlsplit(client_id)
+    if parts.scheme != "https" or not parts.hostname or parts.fragment or "#" in client_id:
+        raise UsageError("--client-id must be an https URL without a fragment, e.g. https://app.example.org/client.json")
+    if redirect_uri is None:
+        raise UsageError("--client-id needs --redirect-uri, one of the redirect URIs its document lists")
+    return client_id
 
 
 def origin(url: str) -> str:
@@ -485,14 +501,15 @@ class State:
 
 class Walk:
     def __init__(self, base: str, mail_path: str, address: str, password: str, http: Http, report: Report,
-                 *, write: bool = False, send: bool = False, keep: bool = False, redirect_uri: str | None = None):
+                 *, write: bool = False, send: bool = False, keep: bool = False, redirect_uri: str | None = None,
+                 client_id: str | None = None):
         self.base, self.mail_url = base, base + "/" + mail_path.strip("/") if mail_path.strip("/") else base + "/"
         self.address, self.password = address, password
         self.http, self.report, self.redact = http, report, report.redact
         self.write, self.send, self.keep = write, send, keep
         self.https = base.startswith("https://")
         self.s = State()
-        self.redirect_uri = redirect_uri
+        self.redirect_uri, self.client_id = redirect_uri, client_id
         self.mcp: Mcp | None = None
         self.redact.add(address, password)
 
@@ -594,6 +611,12 @@ class Walk:
 
     def registration(self) -> None:
         with self.step("client registration", required=True) as d:
+            if self.client_id:              # --client-id: the instance fetches the document at /authorize
+                if not self.s.asm.get("client_id_metadata_document_supported"):
+                    raise StepFailed("the instance does not advertise client_id_metadata_document_supported")
+                self.s.client_id, self.s.redirect_uri = self.client_id, self.redirect_uri
+                d.append("client ID metadata document, not registered")
+                return
             # Nothing needs to listen at the redirect URI: the code is read from the connected page. By default a
             # loopback redirect on a random port; --redirect-uri for an instance that refuses loopback redirects.
             self.s.redirect_uri = self.redirect_uri or f"http://127.0.0.1:{secrets.randbelow(16000) + 49152}/callback"
@@ -1062,7 +1085,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     ap.add_argument("--json", action="store_true", help="print a JSON summary on stdout (the check lines go to stderr)")
     ap.add_argument("--env-file", help="KEY=value file with MCP_E2E_ADDRESS and MCP_E2E_PASSWORD (mode 600)")
     ap.add_argument("--redirect-uri", help="register this redirect URI instead of a loopback one, for an instance "
-                    "with allow_loopback_redirects = false: a URI on its redirect_allowlist (nothing is sent there)")
+                    "with allow_loopback_redirects = false: a URI on its redirect_allowlist (nothing is sent there); "
+                    "with --client-id, one of the document's redirect URIs")
+    ap.add_argument("--client-id", help="sign in as this client ID metadata document (an https URL) instead of "
+                    "registering; needs --redirect-uri, one of the document's redirect URIs")
     ap.add_argument("--cafile", help="trust this CA bundle (PEM) instead of the system's")
     ap.add_argument("--timeout", type=float, default=60, help="seconds per HTTP request (default 60)")
     return ap.parse_args(argv)
@@ -1076,6 +1102,8 @@ def main(argv: list[str] | None = None, environ=None, http: Http | None = None) 
         base = check_base(args.base_url)
         if args.redirect_uri is not None:
             check_redirect_uri(args.redirect_uri)
+        if args.client_id is not None:
+            check_client_id(args.client_id, args.redirect_uri)
         address, password = credentials(args.env_file, environ)
         context = ssl.create_default_context(cafile=args.cafile) if args.cafile else ssl.create_default_context()
     except (UsageError, OSError, ssl.SSLError) as e:
@@ -1083,7 +1111,8 @@ def main(argv: list[str] | None = None, environ=None, http: Http | None = None) 
         return 2
     report = Report(Redactor(), out)
     walk = Walk(base, args.mail_path, address, password, http or Http(args.timeout, context), report,
-                write=args.write, send=args.send, keep=args.keep, redirect_uri=args.redirect_uri)
+                write=args.write, send=args.send, keep=args.keep, redirect_uri=args.redirect_uri,
+                client_id=args.client_id)
     start = time.monotonic()
     try:
         walk.run()

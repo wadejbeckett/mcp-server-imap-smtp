@@ -12,6 +12,7 @@ Nothing has been tagged or published yet. `pyproject.toml` says 0.1.0; every cha
 - Deploy kit for Debian 12 and 13: `build.sh`, `install.sh` (nginx, Let's Encrypt, a sandboxed systemd unit, a restricted outbound firewall, unattended upgrades, nightly backups) and `smoke.sh`.
 - `install.sh` serves an operator-supplied certificate with `TLS_CERT` and `TLS_KEY`, for a gateway Let's Encrypt cannot reach; renewing it is the operator's job.
 - `deploy/e2e.py`: an end-to-end check of a running instance with a real mailbox, the way an AI app uses it.
+- `deploy/e2e.py --client-id`: sign in as a client ID metadata document instead of registering, the way ChatGPT and Claude do.
 - STARTTLS for IMAP (143) and SMTP submission (587), per server, verified before any password is sent.
 - Outgoing attachments, forwarding (`forward_mode`) and quoting in `mail_send` and `mail_draft`, with size checks.
 - Images in an HTML body are sent inside the message as inline `cid:` parts.

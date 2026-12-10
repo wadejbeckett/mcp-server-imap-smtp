@@ -140,6 +140,13 @@ Before DNS points at the server: `SMOKE_RESOLVE=mcp.example.com:443:<server addr
 
 `smoke.sh` never signs in. `deploy/e2e.py` does what an AI app does, with a mailbox you choose: it registers a client, signs in through the sign-in page with PKCE, exchanges and refreshes the tokens, opens an MCP session, lists the tools and reads the newest message in INBOX. It also checks the refusals that matter: 401 without a token, and 403 for a sign-in form posted from another site (that attempt sends no password). It needs a mailbox the gateway can sign in to, so on a mail server behind a firewall run it after section 6. It registers a loopback redirect URI (nothing listens there; the code is read from the page); on an instance with `allow_loopback_redirects = false`, add `--redirect-uri` with a URI from the instance's `redirect_allowlist` instead.
 
+To check the path ChatGPT and Claude take, signing in as a client ID metadata document instead of registering, add `--client-id` with the document's URL and `--redirect-uri` with one of its redirect URIs (nothing is sent there either). The instance fetches the document itself, so it needs outbound 443 to that host:
+
+```bash
+deploy/e2e.py https://mcp.example.com --env-file ~/e2e.env \
+    --client-id https://chatgpt.com/oauth/client.json --redirect-uri https://chatgpt.com/connector_platform_oauth_redirect
+```
+
 ```bash
 install -m 600 /dev/null ~/e2e.env    # then add MCP_E2E_ADDRESS=... and MCP_E2E_PASSWORD=... with an editor
 deploy/e2e.py https://mcp.example.com --env-file ~/e2e.env --write --send

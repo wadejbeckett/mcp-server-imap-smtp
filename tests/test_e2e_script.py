@@ -311,6 +311,48 @@ def test_redirect_uri_must_be_an_absolute_http_url(uri, capsys):
     assert "--redirect-uri" in capsys.readouterr().err
 
 
+# signing in as a client ID metadata document (--client-id) instead of registering
+
+def test_client_id_signs_in_as_a_metadata_document_without_registering(tmp_path, capsys):
+    import httpx
+    from tests.test_cimd import CHATGPT_DOC
+    fetched = []
+
+    def handler(req):
+        fetched.append(str(req.url))
+        return httpx.Response(200, json=CHATGPT_DOC)
+    app = build_app(make_settings(tmp_path), opener=no_network, sender=no_network,
+                    verifier=lambda a, p, server: (a, p) == (ADDRESS, PASSWORD),
+                    cimd_http=httpx.Client(transport=httpx.MockTransport(handler)))
+    with TestClient(app, base_url=BASE, follow_redirects=False) as c:
+        http = AppHttp(c)
+        sent = []
+        real_send = http.send
+        http.send = lambda method, url, headers, body: sent.append(url) or real_send(method, url, headers, body)
+        code, out, err = run(http, capsys, "--client-id", CHATGPT_DOC["client_id"],
+                             "--redirect-uri", CHATGPT_DOC["redirect_uris"][0])
+    steps = {s["name"]: s for s in json.loads(out)["steps"]}
+    assert steps["client registration"]["outcome"] == "PASS"
+    assert "client ID metadata document, not registered" in steps["client registration"]["detail"]
+    for name in ("authorization request", "sign-in page", "sign-in", "cross-site sign-in refused", "token exchange",
+                 "token refresh", "MCP initialize", "revocation", "revoked token refused"):
+        assert steps[name]["outcome"] == "PASS", (name, steps)
+    assert not any(u.endswith("/register") for u in sent)
+    assert fetched == [CHATGPT_DOC["client_id"]]
+
+
+@pytest.mark.parametrize("args", [
+    ["--client-id", "https://app.example.org/client.json"],                       # no --redirect-uri
+    ["--client-id", "http://app.example.org/client.json", "--redirect-uri", "https://app.example.org/cb"],
+    ["--client-id", "app.example.org/client.json", "--redirect-uri", "https://app.example.org/cb"],
+    ["--client-id", "https://app.example.org/client.json#x", "--redirect-uri", "https://app.example.org/cb"],
+])
+def test_client_id_must_be_an_https_url_and_needs_a_redirect_uri(args, capsys):
+    env = {"MCP_E2E_ADDRESS": ADDRESS, "MCP_E2E_PASSWORD": PASSWORD}
+    assert e2e.main(["https://mcp.example.com", *args], environ=env, http=NoSend()) == 2
+    assert "--client-id" in capsys.readouterr().err
+
+
 class NoSend(e2e.Http):
     def __init__(self): pass
     def send(self, *a): raise AssertionError("nothing may be sent")
