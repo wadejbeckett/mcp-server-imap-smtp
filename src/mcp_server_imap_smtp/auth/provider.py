@@ -134,13 +134,15 @@ class GatewayProvider:
         self.issuer = json.loads(OAuthMetadata(issuer=settings.issuer_url, authorization_endpoint=settings.issuer_url,
                                                token_endpoint=settings.issuer_url).model_dump_json())["issuer"]
 
-    def _remember(self, table: dict, key: str, value) -> None:
+    def _remember(self, table: dict, key: str, value) -> bool:
         if len(table) >= CIMD_CACHE_MAX:
             now = self._clock()
             for k in [k for k, v in table.items() if (v[1] if isinstance(v, tuple) else v) <= now]:
                 del table[k]
         if len(table) < CIMD_CACHE_MAX:
             table[key] = value
+            return True
+        return False
 
     def _allowed_only(self, info: OAuthClientInformationFull | None) -> OAuthClientInformationFull | None:
         """A stored client with only the redirect URIs the current allowlist accepts, or None when none is
@@ -178,9 +180,10 @@ class GatewayProvider:
             self._remember(self._cimd_cache, client_id, (info, self._clock() + CIMD_TTL))
         else:
             # Only the URL: it passed the host allowlist and is the app's public identity, not user data.
-            # %r keeps control characters out of the log line; the 60 s failure cache stops repeats.
-            log.warning("client metadata document refused or unreachable: %r", client_id[:500])
-            self._remember(self._cimd_failures, client_id, self._clock() + CIMD_FAILURE_TTL)
+            # %r keeps control characters out of the log line. Logged only when the 60 s failure cache
+            # recorded it, so a caller varying the URL or filling the cache cannot write a line per request.
+            if self._remember(self._cimd_failures, client_id, self._clock() + CIMD_FAILURE_TTL):
+                log.warning("client metadata document refused or unreachable: %r", client_id[:500])
         return info
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:

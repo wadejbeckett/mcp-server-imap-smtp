@@ -250,6 +250,24 @@ async def test_a_refused_document_is_logged_once_with_only_its_url(tmp_path, cap
 
 
 @pytest.mark.anyio
+async def test_a_full_failure_cache_logs_no_more_lines(tmp_path, caplog, monkeypatch):
+    # A caller varying the URL can fill the failure cache; a failure it cannot record is not logged,
+    # so the log is never noisier than once a minute per URL the cache holds.
+    import logging
+    import mcp_server_imap_smtp.auth.provider as provider
+    monkeypatch.setattr(provider, "CIMD_CACHE_MAX", 2)
+    rec, now = Recorder(lambda req: httpx.Response(404)), [0.0]
+    prov, _ = make_provider(tmp_path, rec, now)
+    with caplog.at_level(logging.WARNING, logger="mcp_server_imap_smtp.auth.provider"):
+        for n in range(2):
+            await prov.get_client(f"{URL}?n={n}")
+        for _ in range(3):
+            await prov.get_client(f"{URL}?n=9")      # the table is full: fetched each time, logged never
+    lines = [r.getMessage() for r in caplog.records if r.name == "mcp_server_imap_smtp.auth.provider"]
+    assert len(lines) == 2 and rec.calls == 5
+
+
+@pytest.mark.anyio
 async def test_refused_urls_do_not_raise_from_get_client(tmp_path):
     rec, now = Recorder(), [0.0]
     prov, _ = make_provider(tmp_path, rec, now)
