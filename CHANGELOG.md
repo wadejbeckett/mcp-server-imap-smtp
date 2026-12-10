@@ -27,6 +27,7 @@ Nothing has been tagged or published yet. `pyproject.toml` says 0.1.0; every cha
 
 ### Changed
 
+- The docs and code comments call Cursor by its new name, Grok Build (formerly Cursor). Its callbacks and its client metadata host, `cursor.com`, are unchanged.
 - Mail content returned to the AI app is marked as untrusted, hidden HTML text is dropped and link targets are listed apart from the text.
 - The sign-in page caps and labels the app's name, names the site it returns to, expires after 5 minutes and refuses posts from other sites.
 - A registration or client metadata document that lists a redirect URI not on the allowlist is no longer refused as a whole: the allowed URIs are kept and the others dropped (each logged once), and it is refused only when none is left. A registration's response lists the kept URIs. An app whose vendor adds a callback keeps connecting.

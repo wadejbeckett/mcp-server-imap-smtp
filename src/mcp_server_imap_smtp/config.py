@@ -16,11 +16,11 @@ DEFAULT_REDIRECTS = (
     "https://chatgpt.com/connector_platform_oauth_redirect",
     "https://chatgpt.com/connector/oauth/*",  # a trailing * = this URL or anything under it
     "https://grok.com/connectors-oauth-exchange-code/",      # exact: the trailing slash is part of it
-    "cursor://anysphere.cursor-mcp/oauth/callback",          # Cursor desktop
-    "https://www.cursor.com/agents/mcp/oauth/callback",      # Cursor agents on the web
+    "cursor://anysphere.cursor-mcp/oauth/callback",          # Grok Build desktop (formerly Cursor)
+    "https://www.cursor.com/agents/mcp/oauth/callback",      # Grok Build agents on the web (formerly Cursor)
     # Every entry below is exact: no trailing slash unless shown, no prefix.
     "https://console.x.ai/connectors-oauth-exchange-code/",  # Grok Business (listed in Grok's document)
-    "https://www.cursor.com/bot/mcp/oauth/callback",         # Grok Bot (listed in Cursor's document)
+    "https://www.cursor.com/bot/mcp/oauth/callback",         # Grok Bot (listed in Grok Build's document at cursor.com)
     "https://vscode.dev/redirect",                           # VS Code (web and desktop)
     "https://insiders.vscode.dev/redirect",                  # VS Code Insiders
     "github-app://oauth/callback",                           # GitHub Copilot app
@@ -42,7 +42,7 @@ DEFAULT_CIMD_HOSTS = (
     "chatgpt.com", "openai.com",                 # ChatGPT, Codex
     "claude.ai", "claude.com", "anthropic.com",  # Claude, Claude Code
     "grok.com",                                  # Grok
-    "cursor.com",                                # Cursor, Grok Bot
+    "cursor.com",                                # Grok Build (formerly Cursor), Grok Bot
     "vscode.dev",                                # VS Code
     "github.com",                                # GitHub Copilot (CLI, app)
     "antigravity.google",                        # Google Antigravity

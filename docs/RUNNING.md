@@ -51,11 +51,11 @@ Every default entry is exact unless it ends in `*`. Loopback callbacks (`http://
 |---|---|
 | `https://claude.ai/api/mcp/auth_callback` | Claude (web, desktop, mobile) |
 | `https://chatgpt.com/connector_platform_oauth_redirect`, `https://chatgpt.com/connector/oauth/*` | ChatGPT |
-| `https://grok.com/connectors-oauth-exchange-code/` | Grok (web and apps; also in Cursor's document) |
+| `https://grok.com/connectors-oauth-exchange-code/` | Grok (web and apps; also in Grok Build's document at cursor.com) |
 | `https://console.x.ai/connectors-oauth-exchange-code/` | Grok Business and Enterprise (listed in Grok's document) |
-| `cursor://anysphere.cursor-mcp/oauth/callback` | Cursor desktop |
-| `https://www.cursor.com/agents/mcp/oauth/callback` | Cursor agents on the web |
-| `https://www.cursor.com/bot/mcp/oauth/callback` | Grok Bot (listed in Cursor's document) |
+| `cursor://anysphere.cursor-mcp/oauth/callback` | Grok Build desktop (formerly Cursor) |
+| `https://www.cursor.com/agents/mcp/oauth/callback` | Grok Build agents on the web (formerly Cursor) |
+| `https://www.cursor.com/bot/mcp/oauth/callback` | Grok Bot (listed in Grok Build's document at cursor.com) |
 | `https://vscode.dev/redirect`, `https://insiders.vscode.dev/redirect` | VS Code and VS Code Insiders (GitHub Copilot in VS Code) |
 | `github-app://oauth/callback` | GitHub Copilot app |
 | `https://antigravity.google/oauth-callback`, `https://antigravity.google.com/oauth/callback` | Google Antigravity |
@@ -178,7 +178,7 @@ One TOML file, read by both `mcp-server-imap-smtp` and `mcp-server-imap-smtp-adm
 | `trusted_proxy` | `false` | Set `true` when the gateway sits behind nginx, Cloudflare Tunnel or any reverse proxy. uvicorn then takes the client IP from `X-Forwarded-For`, so the sign-in rate limits see real client addresses. If left `false` behind a proxy, every user shares the proxy's IP and one person's failures lock everyone out. |
 | `forwarded_allow_ips` | `127.0.0.1` | Proxy address(es) whose `X-Forwarded-For` is trusted; comma-separated. Only used when `trusted_proxy = true`. Set it to the proxy's address as seen by the gateway (for nginx on the same box, `127.0.0.1`; `*` trusts everything and lets any caller spoof its IP, so do not use it unless the port is reachable only by the proxy). |
 | `extra_allowed_hosts` | `[]` | Extra `Host` header values accepted (DNS-rebinding protection). The host of `issuer_url` and loopback are always allowed; add other names or `host:port` forms the proxy forwards, for example a tunnel hostname. |
-| `cimd_allowed_hosts` | `chatgpt.com`, `openai.com` (ChatGPT, Codex); `claude.ai`, `claude.com`, `anthropic.com` (Claude, Claude Code); `grok.com` (Grok); `cursor.com` (Cursor, Grok Bot); `vscode.dev` (VS Code); `github.com` (GitHub Copilot CLI and app); `antigravity.google` (Google Antigravity); `api.devin.ai` (Devin); `zed.dev` (Zed); `goose-docs.ai` (goose); `kiro.dev` (Kiro); `slack.com` (Slack) | Hosts (exact or subdomain) from which a client may use an https URL as its `client_id` (Client ID Metadata Documents). The gateway fetches that URL, so this is the SSRF guard: nothing outside the list is fetched. Such a client is a public client (PKCE, no secret); which documents are accepted is under "Client ID metadata documents". Setting it replaces the default list. |
+| `cimd_allowed_hosts` | `chatgpt.com`, `openai.com` (ChatGPT, Codex); `claude.ai`, `claude.com`, `anthropic.com` (Claude, Claude Code); `grok.com` (Grok); `cursor.com` (Grok Build, formerly Cursor; Grok Bot); `vscode.dev` (VS Code); `github.com` (GitHub Copilot CLI and app); `antigravity.google` (Google Antigravity); `api.devin.ai` (Devin); `zed.dev` (Zed); `goose-docs.ai` (goose); `kiro.dev` (Kiro); `slack.com` (Slack) | Hosts (exact or subdomain) from which a client may use an https URL as its `client_id` (Client ID Metadata Documents). The gateway fetches that URL, so this is the SSRF guard: nothing outside the list is fetched. Such a client is a public client (PKCE, no secret); which documents are accepted is under "Client ID metadata documents". Setting it replaces the default list. |
 
 ### Mail servers
 
