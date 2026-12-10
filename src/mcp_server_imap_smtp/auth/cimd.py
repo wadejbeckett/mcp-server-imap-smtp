@@ -71,6 +71,27 @@ def _read_capped(http: httpx.Client, url: httpx.URL, deadline: float, clock: Cal
         return bytes(body)
 
 
+SHARED_SECRET_METHODS = {"client_secret_post", "client_secret_basic", "client_secret_jwt"}
+
+
+def _public_client(doc: dict) -> bool:
+    """Whether the document lets the client authenticate with "none", the only method supported here.
+
+    draft-ietf-oauth-client-id-metadata-document-03 section 5: the plural token_endpoint_auth_methods_supported
+    is read first; the singular only when the plural is absent (and, when both are present, it must be in the
+    plural); neither means "none". Other listed methods are not an error, but section 4.1 forbids naming a
+    shared-secret method at all."""
+    single = doc.get("token_endpoint_auth_method")
+    methods = doc.get("token_endpoint_auth_methods_supported")
+    if methods is None:
+        return single in (None, "none")
+    if not isinstance(methods, list) or not methods or not all(isinstance(m, str) for m in methods):
+        return False
+    if SHARED_SECRET_METHODS & set(methods) or (single is not None and single not in methods):
+        return False
+    return "none" in methods
+
+
 def fetch_client_document(client_id_url: str, settings: Settings, http: httpx.Client | None = None, *,
                           deadline: float = TIMEOUT, clock: Callable[[], float] = time.monotonic) -> OAuthClientInformationFull | None:
     url = _parse(client_id_url, settings)
@@ -91,9 +112,9 @@ def fetch_client_document(client_id_url: str, settings: Settings, http: httpx.Cl
     uris = doc.get("redirect_uris") or []
     if not isinstance(uris, list) or not uris or not all(isinstance(x, str) and redirect_allowed(x, settings) for x in uris):
         return None
-    doc.setdefault("token_endpoint_auth_method", "none")
-    if doc["token_endpoint_auth_method"] != "none":
+    if not _public_client(doc):
         return None
+    doc["token_endpoint_auth_method"] = "none"   # the SDK's token endpoint authenticates by this stored value
     doc.pop("client_secret", None)          # a public client has no secret; never trust one from a document
     try:
         return OAuthClientInformationFull.model_validate(doc)

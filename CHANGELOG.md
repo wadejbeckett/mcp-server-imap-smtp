@@ -33,6 +33,7 @@ Nothing has been tagged or published yet. `pyproject.toml` says 0.1.0; every cha
 
 ### Fixed
 
+- ChatGPT could not connect: its client ID metadata document lists `none` and `private_key_jwt` and names `private_key_jwt` as its single method, and the gateway read only the single field, so `/authorize` answered "Client ID not found". The method is now read as draft-ietf-oauth-client-id-metadata-document-03 section 5 says, and a document that lists `none` is accepted as a public client.
 - Many defects found in reviews and in the lab: MIME structure and encodings of composed mail, IDNA 2008 addresses, servers without NAMESPACE, malformed or unclosed hidden HTML, quotes cut from what the AI was shown, and send slots given back when a message is refused before MAIL FROM.
 - `install.sh` reads `/etc/os-release` without overwriting the install name.
 - `build.sh` quotes the bundle path in the commands it prints, and the wheel it bundles carries the licence file and the README.

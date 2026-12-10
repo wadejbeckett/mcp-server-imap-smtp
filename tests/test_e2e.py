@@ -17,6 +17,7 @@ from mcp_server_imap_smtp.config import Settings
 from mcp_server_imap_smtp.store import Store
 from mcp_server_imap_smtp.mail.hosts import MailServer
 from tests._signin import connected, location
+from tests.test_cimd import CHATGPT_DOC
 MAIL1 = MailServer("mail1.hosting.example")
 
 BASE = "http://127.0.0.1:8765"
@@ -311,7 +312,9 @@ def cimd_client(tmp_path, store, cimd_fetches, cimd_doc_extra):
         yield c
 
 
-def test_cimd_authorization_code_flow_with_pkce_and_no_secret(cimd_client, cimd_fetches):
+# {} is a document that says "none"; CHATGPT_DOC says private_key_jwt but also lists none (draft -03 section 5).
+@pytest.mark.parametrize("cimd_doc_extra", [{}, CHATGPT_DOC], ids=["none", "chatgpt"])
+def test_cimd_authorization_code_flow_with_pkce_and_no_secret(cimd_client, cimd_fetches, cimd_doc_extra):
     c = cimd_client
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
@@ -328,6 +331,9 @@ def test_cimd_authorization_code_flow_with_pkce_and_no_secret(cimd_client, cimd_
                                   "token_endpoint_auth_method": "none"})
     assert resp.status_code == 200, resp.text
     assert rpc(c, resp.json()["access_token"], INIT).status_code == 200
+    r = refresh(c, CIMD_ID, resp.json()["refresh_token"])      # no secret on refresh either
+    assert r.status_code == 200, r.text
+    assert rpc(c, r.json()["access_token"], INIT).status_code == 200
     assert cimd_fetches == [CIMD_ID]            # fetched once; /authorize and /token reuse the 24 h cache
 
 

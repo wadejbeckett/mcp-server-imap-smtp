@@ -59,6 +59,44 @@ def test_rejects_non_none_auth_method_and_non_object_documents():
     assert fetch_client_document(URL, S, client_for(good_doc(), status=404)) is None
 
 
+# ChatGPT's client ID metadata document, verbatim as fetched from https://chatgpt.com/oauth/client.json on
+# 10 December 2026: the singular names private_key_jwt, the plural lists none as well.
+CHATGPT_DOC = {"client_id": "https://chatgpt.com/oauth/client.json", "client_uri": "https://chatgpt.com/",
+               "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"], "client_name": "ChatGPT",
+               "logo_uri": "https://persistent.oaistatic.com/sonic/misc/openai-logo.png",
+               "token_endpoint_auth_method": "private_key_jwt",
+               "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"],
+               "grant_types": ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:jwt-bearer"],
+               "response_types": ["code"], "token_endpoint_auth_signing_alg": "RS256",
+               "jwks_uri": "https://chatgpt.com/oauth/jwks.json"}
+
+
+def test_chatgpt_document_is_a_public_client():
+    info = fetch_client_document(URL, S, client_for(CHATGPT_DOC))
+    assert info is not None and info.token_endpoint_auth_method == "none"
+    assert [str(u) for u in info.redirect_uris] == [REDIRECT]
+
+
+def test_no_auth_method_at_all_means_none():
+    doc = {k: v for k, v in good_doc().items() if k != "token_endpoint_auth_method"}
+    assert fetch_client_document(URL, S, client_for(doc)).token_endpoint_auth_method == "none"
+
+
+@pytest.mark.parametrize("fields", [
+    {"token_endpoint_auth_methods_supported": ["private_key_jwt"]},                 # no method we support
+    {"token_endpoint_auth_methods_supported": ["none", "client_secret_basic"]},     # shared secret named
+    {"token_endpoint_auth_methods_supported": ["none", "client_secret_post"]},
+    {"token_endpoint_auth_methods_supported": ["none", "client_secret_jwt"]},
+    {"token_endpoint_auth_method": "private_key_jwt", "token_endpoint_auth_methods_supported": ["none"]},
+    {"token_endpoint_auth_methods_supported": "none"},                               # not a list
+    {"token_endpoint_auth_methods_supported": ["none", 1]},                          # not all strings
+    {"token_endpoint_auth_methods_supported": []},
+])
+def test_refused_auth_method_lists(fields):
+    doc = {k: v for k, v in good_doc().items() if k != "token_endpoint_auth_method"}
+    assert fetch_client_document(URL, S, client_for({**doc, **fields})) is None
+
+
 @pytest.mark.parametrize("url", [
     "https://internal.example.com/client.json",     # not on the allowlist
     "https://chatgpt.com.evil.com/client.json",     # suffix trick
